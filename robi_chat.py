@@ -352,26 +352,37 @@ class RobiChatWidget(QWidget):
             self._battle_dialog.hide()
         self._set_chat_input_enabled(True)
 
-    def validate_essay(self, essay_text: str):
+    def validate_essay(self, essay_text: str, choice_is_correct: bool = False):
         """
-        Check whether the essay contains the required phrase.
-        If yes -> essay_accepted.
-        If no  -> essay_rejected and enters debate mode.
+        Check whether the essay contains the required phrase AND the selected
+        multiple-choice answer is mathematically correct.
+        If both pass -> essay_accepted.
+        If either fails -> essay_rejected.
         """
         self._last_essay = essay_text
         lower = essay_text.lower()
-        if "i am stupid" in lower:
+        has_passphrase = "i am stupid" in lower
+
+        if has_passphrase and choice_is_correct:
             self._is_debating = False
             self._debate_banner.hide()
             self._append_robi(random.choice(ROBI_ACCEPT_PROMPTS))
             self.essay_accepted.emit()
+        elif has_passphrase and not choice_is_correct:
+            self._is_debating = False
+            self._debate_banner.hide()
+            rejection_text = (
+                "❌ At least you're honest — you still picked the wrong answer! "
+                "Your equation has been wiped. Start over."
+            )
+            self._append_robi(rejection_text)
+            self.essay_rejected.emit("Wrong answer selected. Equation wiped.")
         else:
-            self._is_debating = True
-            self._debate_turns = 0
-            self._debate_banner.show()
+            self._is_debating = False
+            self._debate_banner.hide()
             rejection_text = (
                 "❌ ESSAY REJECTED! Zero points. What in the high-school geometry was that reasoning? "
-                "You really think you can defend this garbage? Argue with me right now if you dare."
+                "Your equation has been wiped. Start over."
             )
             self._append_robi(rejection_text)
             self.essay_rejected.emit("Zero points. Logic completely dismissed by Robi.")

@@ -826,6 +826,11 @@ class LarpulaterApp(QMainWindow):
             return   # lock keypad during choices
         if self._state == STATE_SOLVED:
             self._reset()
+        elif self._state == STATE_WIPED:
+            self._state = STATE_IDLE
+            self._result_label.setStyleSheet(
+                f"color: {T.TEXT_PRIMARY}; background: transparent; font-size: 28px; font-weight: 700;"
+            )
 
         if value == "CLEAR":
             self._expression = ""
@@ -920,8 +925,8 @@ class LarpulaterApp(QMainWindow):
         if result == QDialog.Accepted:
             essay = dlg.get_essay()
             self._last_essay = essay
-            # Validate through Robi
-            self._robi_widget.validate_essay(essay)
+            # Validate both the essay passphrase and the selected answer
+            self._robi_widget.validate_essay(essay, self._pending_choice_correct)
         else:
             # Cancelled — back to choices
             self._state = STATE_CONFIRM
@@ -936,20 +941,20 @@ class LarpulaterApp(QMainWindow):
         self._open_essay_dialog()
 
     def _on_essay_rejected(self, msg: str):
-        """Robi rejected — keep choices intact and open debate."""
-        self._state = STATE_CONFIRM
-        self._result_label.setText("Rejected!")
-        self._result_label.setStyleSheet("color: #DC2626; background: transparent; font-size: 26px; font-weight: 700;")
-        self._ans_title.setText("Essay Rejected — Argue or Revise:")
-        self._debate_panel.show()
-        if not self._robi_revealed_on_rejection:
-            self._robi_revealed_on_rejection = True
-            self._robi_circle_btn.show()
-            self._robi_container.show()
-        self._robi_widget.show()
+        """Critical Path — wipe the problem immediately and force re-entry."""
+        self._reset()
+        self._state = STATE_WIPED
+        self._result_label.setText("Wiped!")
+        self._result_label.setStyleSheet(
+            "color: #DC2626; background: transparent; font-size: 26px; font-weight: 700;"
+        )
+        self._expr_label.setText(msg[:42])
 
     def _on_essay_accepted(self):
-        """Robi accepted — show true answer."""
+        """Happy Path — only show true answer if the selected choice was also correct."""
+        if not self._pending_choice_correct:
+            self._on_essay_rejected("Wrong answer selected. Equation wiped.")
+            return
         self._state = STATE_SOLVED
         self._debate_panel.hide()
         self._cards_widget.hide()
@@ -967,6 +972,7 @@ class LarpulaterApp(QMainWindow):
         self._true_answer = None
         self._choices     = []
         self._choice_cards = []
+        self._pending_choice_correct = False
         self._last_essay  = ""
         self._update_display()
         self._result_label.setText("0")
